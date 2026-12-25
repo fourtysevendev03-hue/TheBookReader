@@ -11,12 +11,13 @@ import type { DriveFileSummary } from '../lib/googleDrive';
 import { formatBytes, formatRelativeDate } from '../types/book';
 
 interface CloudDriveViewProps {
-  user: User;
+  user: User | null;
   driveFiles: DriveFileSummary[];
   isLoadingFiles: boolean;
   isSyncing: boolean;
   lastSyncedAt: string | null;
   error: string | null;
+  isNativeApp?: boolean;
   onRefresh: () => void;
   onPushProgress: () => void;
   onPullProgress: () => void;
@@ -33,6 +34,7 @@ export function CloudDriveView({
   isSyncing,
   lastSyncedAt,
   error,
+  isNativeApp = false,
   onRefresh,
   onPushProgress,
   onPullProgress,
@@ -41,6 +43,50 @@ export function CloudDriveView({
   onReauth,
   onSignOut,
 }: CloudDriveViewProps) {
+  if (!user) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-serif text-3xl font-bold tracking-tight text-[#0b0f17] dark:text-[#f8fafc]">
+            Google Drive
+          </h1>
+          <p className="mt-1.5 text-base text-[#334155] dark:text-[#cbd5e1] max-w-2xl">
+            Saat ini Anda membaca dalam <strong>Mode Lokal</strong>. Semua buku PDF, penanda halaman,
+            dan progres tersimpan aman di perangkat ini.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#cbd5e1] dark:border-[#334155] bg-white dark:bg-[#18202b] p-6 sm:p-8 space-y-4">
+          <h2 className="font-serif text-xl font-bold text-[#0b0f17] dark:text-[#f8fafc]">
+            {isNativeApp
+              ? 'Sinkronisasi Google Drive di APK Standalone'
+              : 'Hubungkan Akun Google Drive'}
+          </h2>
+          <p className="text-base text-[#334155] dark:text-[#cbd5e1] leading-relaxed max-w-2xl">
+            {isNativeApp
+              ? 'Login Google lewat pop-up browser tidak berjalan di dalam APK Android standalone (itu penyebab munculnya pesan "The requested action is invalid" di Chrome). Anda tetap dapat membaca seluruh buku PDF lokal secara offline di HP, atau buka versi web TheBookReader di Chrome untuk sinkronisasi Google Drive.'
+              : 'Masuk dengan akun Google untuk mencadangkan PDF serta menyinkronkan halaman terakhir dan penanda buku antar perangkat.'}
+          </p>
+
+          {!isNativeApp && (
+            <button
+              type="button"
+              onClick={onReauth}
+              className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#1e40af] hover:bg-[#1e3a8a] dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8] px-6 py-2.5 text-base font-semibold text-white transition-colors"
+            >
+              Masuk dengan Google
+            </button>
+          )}
+
+          {error && (
+            <p className="rounded-xl border-2 border-[#f87171] bg-[#fef2f2] dark:bg-[#450a0a]/50 px-4 py-3 text-sm font-semibold text-[#991b1b] dark:text-[#fecaca]">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

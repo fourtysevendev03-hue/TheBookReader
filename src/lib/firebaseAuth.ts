@@ -38,7 +38,25 @@ export const initAuth = (
   });
 };
 
+export const isNativeCapacitorApp = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const win = window as Window & {
+    Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+  };
+  if (typeof win.Capacitor?.isNativePlatform === 'function') {
+    return win.Capacitor.isNativePlatform();
+  }
+  const platform = win.Capacitor?.getPlatform?.();
+  return platform === 'android' || platform === 'ios';
+};
+
+export const NATIVE_AUTH_UNSUPPORTED_MSG =
+  'Login Google Drive lewat pop-up browser belum didukung di dalam APK standalone. Gunakan Mode Lokal untuk membaca PDF di HP, atau buka versi web di Chrome untuk sinkronisasi Google Drive.';
+
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string }> => {
+  if (isNativeCapacitorApp()) {
+    throw new Error(NATIVE_AUTH_UNSUPPORTED_MSG);
+  }
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);

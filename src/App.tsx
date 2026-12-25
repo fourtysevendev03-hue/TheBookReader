@@ -33,7 +33,9 @@ import {
   getAccessToken,
   googleSignIn,
   initAuth,
+  isNativeCapacitorApp,
   logout,
+  NATIVE_AUTH_UNSUPPORTED_MSG,
 } from './lib/firebaseAuth';
 import {
   deleteDriveFile,
@@ -79,8 +81,17 @@ export default function App() {
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(() => loadReaderTheme());
   const [textScale, setTextScale] = useState<TextScale>(() => loadTextScale());
 
-  // Auth state (strictly gated until authenticated)
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  // Auth state & offline local mode (native Android APK opens straight to local library)
+  const isNativeApp = isNativeCapacitorApp();
+  const [isLocalMode, setIsLocalMode] = useState<boolean>(() => {
+    if (isNativeCapacitorApp()) return true;
+    try {
+      return window.localStorage.getItem('tbr_local_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [isCheckingAuth, setIsCheckingAuth] = useState(() => !isNativeCapacitorApp());
   const [needsAuth, setNeedsAuth] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -177,10 +188,10 @@ export default function App() {
   }, [showToast]);
 
   useEffect(() => {
-    if (!needsAuth) {
+    if (!needsAuth || isLocalMode) {
       refreshLibrary();
     }
-  }, [needsAuth, refreshLibrary]);
+  }, [needsAuth, isLocalMode, refreshLibrary]);
 
   const handleDriveAuthFailure = useCallback(
     (err: unknown) => {
@@ -222,6 +233,16 @@ export default function App() {
     }
   }, [needsAuth, token, activeView, refreshDriveFiles]);
 
+  const handleContinueLocal = () => {
+    setIsLocalMode(true);
+    setAuthNotice(null);
+    try {
+      window.localStorage.setItem('tbr_local_mode', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const handleLogin = async () => {
     setIsLoggingIn(true);
     setAuthNotice(null);
@@ -230,10 +251,21 @@ export default function App() {
       setUser(result.user);
       setToken(result.accessToken);
       setNeedsAuth(false);
+      setIsLocalMode(false);
       setDriveError(null);
+      try {
+        window.localStorage.removeItem('tbr_local_mode');
+      } catch {
+        // ignore storage errors
+      }
     } catch (err) {
       console.error('Sign-in failed:', err);
-      setAuthNotice('Proses masuk dibatalkan atau diblokir pop-up. Izinkan pop-up dan coba lagi.');
+      const message =
+        err instanceof Error && err.message === NATIVE_AUTH_UNSUPPORTED_MSG
+          ? NATIVE_AUTH_UNSUPPORTED_MSG
+          : 'Proses masuk dibatalkan atau diblokir pop-up. Izinkan pop-up, atau pilih Lanjut Tanpa Login.';
+      setAuthNotice(message);
+      setDriveError(message);
     } finally {
       setIsLoggingIn(false);
     }
@@ -245,8 +277,14 @@ export default function App() {
     setToken(null);
     setDriveFiles([]);
     setNeedsAuth(true);
+    setIsLocalMode(false);
     setOpenBookId(null);
     setOpenBookBuffer(null);
+    try {
+      window.localStorage.removeItem('tbr_local_mode');
+    } catch {
+      // ignore storage errors
+    }
   };
 
   // Add PDF files from file picker or drag-and-drop
@@ -705,8 +743,8 @@ export default function App() {
     );
   }
 
-  // Signed-out connect screen (no fake/mock data)
-  if (needsAuth || !user) {
+  // Signed-out connect screen (auto-bypassed in Capacitor Android APK into offline Local Mode)
+  if ((needsAuth || !user) && !isLocalMode) {
     return (
       <SignedOutLanding
         isDark={isDark}
@@ -714,6 +752,8 @@ export default function App() {
         onChangeTextScale={setTextScale}
         onToggleDark={() => setIsDark((v) => !v)}
         onSignIn={handleLogin}
+        onContinueLocal={handleContinueLocal}
+        isNativeApp={isNativeApp}
         isSigningIn={isLoggingIn}
         notice={authNotice}
       />
@@ -876,6 +916,7 @@ export default function App() {
             isSyncing={isSyncingDrive}
             lastSyncedAt={lastSyncedAt}
             error={driveError}
+            isNativeApp={isNativeApp}
             onRefresh={() => refreshDriveFiles()}
             onPushProgress={requestPushProgressToDrive}
             onPullProgress={requestPullProgressFromDrive}

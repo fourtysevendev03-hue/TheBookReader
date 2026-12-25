@@ -27,6 +27,9 @@ Untuk menghasilkan `TheBookReader-release.apk` yang sudah ditandatangani (siap d
 - `ANDROID_KEY_ALIAS`: alias kunci.
 - `ANDROID_KEY_PASSWORD`: password alias kunci.
 
+## Mode Lokal di APK & Login Google Drive
+Di dalam APK Android standalone, aplikasi langsung terbuka ke **Mode Lokal** (baca PDF lokal, mode gelap, ukuran huruf, penanda halaman, dan suara perangkat langsung aktif offline tanpa perlu login). Login pop-up web Firebase tidak dapat berjalan di dalam Android WebView (menyebabkan pesan *The requested action is invalid* di Chrome), sehingga sinkronisasi Google Drive disarankan melalui versi web di Chrome kecuali Anda menambahkan plugin login native Android dan mendaftarkan SHA-1 keystore di Firebase Console.
+
 ## Catatan Build Lokal
 Jika ingin menyiapkan aset PDF.js untuk Android di komputer sendiri:
 ```bash
