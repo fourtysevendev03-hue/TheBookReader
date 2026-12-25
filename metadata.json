@@ -1,0 +1,6 @@
+{
+  "name": "TheBookReader",
+  "description": "Pembaca buku PDF bersih dengan mode gelap, penanda halaman, pembaca suara untuk perjalanan, terjemahan cepat multi-bahasa, pencarian buku gratis, pengelolaan penyimpanan lokal, dan sinkronisasi Google Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

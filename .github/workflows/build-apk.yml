@@ -1,0 +1,170 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Jenis build APK'
+        required: true
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+      app_server_url:
+        description: 'Opsional: URL HTTPS server TheBookReader yang sudah online (kosongkan untuk mode bundel lokal)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
+      INPUT_SERVER_URL: ${{ github.event.inputs.app_server_url || '' }}
+      VAR_SERVER_URL: ${{ vars.APP_SERVER_URL || '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install web dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --legacy-peer-deps
+          fi
+
+      - name: Build web app & bundle PDF.js assets
+        run: |
+          npm run build
+          node scripts/prepare-android-assets.mjs
+
+      - name: Install Capacitor Android tooling (CI only)
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Configure Capacitor server URL (optional)
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfgPath = "capacitor.config.json";
+            const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+            const rawUrl = (process.env.INPUT_SERVER_URL || process.env.VAR_SERVER_URL || "").trim();
+            if (rawUrl) {
+              if (!rawUrl.startsWith("https://")) {
+                console.error("APP_SERVER_URL harus diawali https://");
+                process.exit(1);
+              }
+              cfg.server = { ...(cfg.server || {}), url: rawUrl, cleartext: false };
+              console.log("Using hosted server URL:", rawUrl);
+            } else {
+              cfg.server = { androidScheme: "https" };
+              console.log("Using bundled offline web assets (dist/).");
+            }
+            fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + "\n");
+          '
+
+      - name: Generate and sync Android project
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build APK with Gradle
+        id: gradle_build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REF_NAME: ${{ github.ref }}
+        run: |
+          chmod +x android/gradlew
+          if [ "$BUILD_TYPE" = "release" ] || [[ "$REF_NAME" == refs/tags/v* ]]; then
+            echo "Building release APK..."
+            (cd android && ./gradlew assembleRelease --no-daemon)
+            if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+              echo "Signing release APK..."
+              echo "$KEYSTORE_BASE64" | base64 -d > android/release.keystore
+              APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
+              UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+              SIGNED_APK="android/app/build/outputs/apk/release/TheBookReader-release.apk"
+              "$APKSIGNER" sign \
+                --ks android/release.keystore \
+                --ks-pass env:KEYSTORE_PASSWORD \
+                --ks-key-alias "$KEY_ALIAS" \
+                --key-pass env:KEY_PASSWORD \
+                --out "$SIGNED_APK" \
+                "$UNSIGNED_APK"
+              rm -f android/release.keystore
+              echo "apk_path=$SIGNED_APK" >> "$GITHUB_OUTPUT"
+              echo "apk_name=TheBookReader-release" >> "$GITHUB_OUTPUT"
+            else
+              echo "Keystore secrets not set; uploading unsigned release APK."
+              echo "apk_path=android/app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+              echo "apk_name=TheBookReader-release-unsigned" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "Building debug APK..."
+            (cd android && ./gradlew assembleDebug --no-daemon)
+            cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/TheBookReader-debug.apk
+            echo "apk_path=android/app/build/outputs/apk/debug/TheBookReader-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "apk_name=TheBookReader-debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.gradle_build.outputs.apk_name }}
+          path: ${{ steps.gradle_build.outputs.apk_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*.apk
+          generate_release_notes: true
