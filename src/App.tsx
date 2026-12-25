@@ -780,7 +780,7 @@ export default function App() {
       />
 
       {/* Top Bar Contract: exactly 3 zones (Wordmark — 4 concise links — 1 primary action) */}
-      <header className="sticky top-0 z-30 border-b border-[#cbd5e1] dark:border-[#334155] bg-[#f4f5f7]/95 dark:bg-[#0f141b]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] border-b border-[#cbd5e1] dark:border-[#334155] bg-[#f4f5f7]/95 dark:bg-[#0f141b]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 sm:px-6 h-16 sm:h-[72px]">
           <button
             type="button"
@@ -929,7 +929,7 @@ export default function App() {
       </main>
 
       {/* Quiet High-Contrast Footer */}
-      <footer className="border-t border-[#cbd5e1] dark:border-[#334155] py-5">
+      <footer className="border-t border-[#cbd5e1] dark:border-[#334155] py-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-6xl items-center justify-center sm:justify-start px-4 sm:px-6 text-sm text-[#334155] dark:text-[#cbd5e1]">
           <span>TheBookReader · Koleksi tersimpan lokal &amp; tersinkron ke Google Drive</span>
         </div>

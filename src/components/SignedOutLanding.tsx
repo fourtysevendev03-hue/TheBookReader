@@ -27,7 +27,7 @@ export function SignedOutLanding({
 }: SignedOutLandingProps) {
   return (
     <div className="min-h-screen bg-[#f4f5f7] dark:bg-[#0f141b] text-[#0b0f17] dark:text-[#f8fafc] transition-colors">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 sm:px-6 py-5 border-b border-[#cbd5e1] dark:border-[#334155]">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 sm:px-6 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-5 border-b border-[#cbd5e1] dark:border-[#334155]">
         <span className="font-serif text-xl sm:text-2xl font-bold tracking-tight whitespace-nowrap shrink-0">
           TheBookReader
         </span>

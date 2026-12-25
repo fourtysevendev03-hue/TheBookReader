@@ -13,7 +13,8 @@ import {
   Search,
 } from 'lucide-react';
 import type { BookSearchSource, FreeBookSearchResult } from '../types/book';
-import { formatBytes, pickFallbackCover } from '../types/book';
+import { pickFallbackCover } from '../types/book';
+import { resolveAndDownloadBookPdf, searchFreeBooks } from '../lib/bookSearch';
 
 interface DiscoverViewProps {
   onImportPdfBuffer: (
@@ -60,17 +61,9 @@ export function DiscoverView({ onImportPdfBuffer, existingSourceIds }: DiscoverV
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({
-        q: searchTerm.trim(),
-        source: targetSource,
-      });
-      const res = await fetch(`/api/books/search?${params.toString()}`);
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal mencari buku gratis.');
-      }
-      setResults(Array.isArray(data.results) ? data.results : []);
-      setTotal(Number(data.total || 0));
+      const data = await searchFreeBooks(searchTerm, targetSource);
+      setResults(data.results);
+      setTotal(data.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menghubungi katalog buku gratis.');
       setResults([]);
@@ -95,40 +88,7 @@ export function DiscoverView({ onImportPdfBuffer, existingSourceIds }: DiscoverV
     setImportError(null);
     setImportStatus(`Memeriksa file PDF untuk "${book.title}"...`);
     try {
-      const resolvedId = book.downloadId || book.id;
-      const sourceType = book.sourceType || 'ia';
-
-      const resolveParams = new URLSearchParams({
-        identifier: resolvedId,
-        sourceType,
-      });
-      const resolveRes = await fetch(`/api/books/resolve-pdf?${resolveParams.toString()}`);
-      const resolveData = await resolveRes.json();
-      if (!resolveRes.ok || !resolveData.filename) {
-        throw new Error(resolveData.error || 'File PDF langsung tidak tersedia untuk buku ini.');
-      }
-
-      const sizeHint = resolveData.size ? ` (${formatBytes(resolveData.size)})` : '';
-      setImportStatus(`Mengunduh "${book.title}"${sizeHint} ke Pustaka Anda...`);
-
-      const dlParams = new URLSearchParams({
-        identifier: resolvedId,
-        filename: resolveData.filename,
-        sourceType,
-      });
-      const dlRes = await fetch(`/api/books/download?${dlParams.toString()}`);
-      if (!dlRes.ok) {
-        let msg = 'Gagal mengunduh file PDF.';
-        try {
-          const errJson = await dlRes.json();
-          if (errJson.error) msg = errJson.error;
-        } catch {
-          // ignore
-        }
-        throw new Error(msg);
-      }
-
-      const buffer = await dlRes.arrayBuffer();
+      const buffer = await resolveAndDownloadBookPdf(book, (msg) => setImportStatus(msg));
       await onImportPdfBuffer(buffer, {
         title: book.title,
         author: book.author,

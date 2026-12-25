@@ -462,6 +462,12 @@ export function PdfReader({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: pageText, targetLanguage }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Fitur terjemahan membutuhkan server online (APP_SERVER_URL) dan belum tersedia di APK mode lokal.'
+        );
+      }
       const data = await res.json();
       if (!res.ok || !data.translatedText) {
         throw new Error(data.error || 'Gagal menerjemahkan halaman.');
@@ -493,6 +499,12 @@ export function PdfReader({
           targetLanguage: langObj?.promptName || 'Bahasa Indonesia',
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Fitur ringkasan membutuhkan server online (APP_SERVER_URL) dan belum tersedia di APK mode lokal.'
+        );
+      }
       const data = await res.json();
       if (!res.ok || !data.summary) {
         throw new Error(data.error || 'Gagal membuat ringkasan.');
@@ -583,6 +595,10 @@ export function PdfReader({
           voice: aiVoice,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('Suara AI membutuhkan server online.');
+      }
       const data = await res.json();
       if (!res.ok || !data.audioBase64) {
         throw new Error(data.error || 'Gagal membuat suara AI.');
@@ -654,7 +670,7 @@ export function PdfReader({
   return (
     <div className={`fixed inset-0 z-50 flex flex-col ${surfaceClasses} transition-colors`}>
       {/* Minimal single-row top header — leaves maximum room for the book */}
-      <header className={`border-b px-3 sm:px-4 py-2 ${chromeClasses} shrink-0`}>
+      <header className={`border-b px-3 sm:px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 ${chromeClasses} shrink-0`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -1532,7 +1548,7 @@ export function PdfReader({
 
       {/* Big Bottom Page Turn Bar */}
       <footer
-        className={`flex items-center justify-between gap-3 px-4 py-2.5 border-t-2 ${chromeClasses} shrink-0`}
+        className={`flex items-center justify-between gap-3 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t-2 ${chromeClasses} shrink-0`}
       >
         <button
           type="button"
